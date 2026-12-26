@@ -1010,6 +1010,7 @@ body.noscroll{overflow:hidden;}
 .fo-done{height:56px;border-radius:12px;border:none;cursor:pointer;font-family:var(--font-display);font-weight:800;font-size:20px;letter-spacing:.08em;background:linear-gradient(145deg,#ffd36e,#f0a21c);color:#1a1204;}
 .fo-set.done .fo-done{background:var(--good);color:#04150a;}
 .fo-prog .prog-use{display:none;}
+.fo-sug{grid-column:1/-1;font-size:14px;font-weight:700;color:var(--ink-dim);}.fo-sug b{color:var(--olive-bright);}
 .fo-nav{display:flex;gap:12px;padding:14px 20px calc(18px + env(safe-area-inset-bottom,0px));position:sticky;bottom:0;background:linear-gradient(0deg,var(--bg) 70%,transparent);max-width:680px;width:100%;margin:0 auto;}
 .fo-btn{flex:1;height:58px;border-radius:999px;border:1px solid var(--line);background:var(--bg-raised);color:var(--ink);font-family:var(--font-display);font-weight:800;font-size:22px;letter-spacing:.1em;cursor:pointer;}
 .fo-btn.go{background:linear-gradient(145deg,#ffd36e,#f0a21c);color:#1a1204;border:none;flex:2;}
@@ -2305,6 +2306,14 @@ label:has(#editWarmup),label:has(#addWarmup){display:none}
     try{ if(focusLock){ focusLock.release(); focusLock=null; } }catch(e){}
     render();
   }
+  // Today's weights come from the last session, so they stay on screen while you log.
+  function suggestedRows(week, dayIdx, exIdx, ex){
+    var prev = previousSession(ex.name, week, dayIdx, exIdx);
+    if(!prev) return null;
+    var was = getExercise(prev.week, prev.dayIdx, prev.exIdx);
+    var sg = suggestProgression(was.reps, prev.sets, was.working_sets);
+    return sg ? sg.rows : null;
+  }
   function openFocus(week, dayIdx, pos){
     var ids=dayExerciseIds(week,dayIdx).filter(function(i){ return !getExercise(week,dayIdx,i).is_warmup; }); if(!ids.length) return;
     pos=pos||0;
@@ -2319,9 +2328,12 @@ label:has(#editWarmup),label:has(#addWarmup){display:none}
       ids.forEach(function(_,i){ h+='<i class="'+(i===pos?'on':(i<pos?'done':''))+'"></i>'; });
       h+='</div></div><div class="fo-body"><div class="fo-name">'+esc(ex.name)+'</div><div class="fo-meta">'+esc(ex.reps||'')+' reps \u00b7 rest '+esc(ex.rest||'\u2014')+' \u00b7 last set RPE '+esc(ex.last_rpe||'\u2014')+'</div>';
       h+='<div class="fo-prog">'+progressionHTML(week,dayIdx,exIdx,ex)+'</div><div class="fo-sets">';
+      var sug=suggestedRows(week,dayIdx,exIdx,ex);
+      if(!sug) h+='<div class="fo-sug">'+(ex.guide?'Program suggests '+esc(ex.guide):'No suggested weight yet. Log this lift once to get one.')+'</div>';
       for(var s=1;s<=n;s++){
+        var row=sug?(sug.filter(function(r){ return r.n===s; })[0]||sug[sug.length-1]):null, kg=row?fmtKg(row.next):'';
         var dn=getSetVal(week,dayIdx,exIdx,'d'+s)==='1';
-        h+='<div class="fo-set'+(dn?' done':'')+'"><span class="fo-sl">SET '+s+'</span><input class="fo-in" inputmode="decimal" placeholder="kg" data-f="w'+s+'" value="'+esc(getSetVal(week,dayIdx,exIdx,'w'+s))+'"><input class="fo-in" inputmode="numeric" placeholder="reps" data-f="r'+s+'" value="'+esc(getSetVal(week,dayIdx,exIdx,'r'+s))+'"><button class="fo-done" data-d="'+s+'">'+(dn?'\u2713':'DONE')+'</button></div>';
+        h+='<div class="fo-set'+(dn?' done':'')+'"><span class="fo-sl">SET '+s+'</span><input class="fo-in" inputmode="decimal" placeholder="'+(kg||'kg')+'" data-f="w'+s+'" value="'+esc(getSetVal(week,dayIdx,exIdx,'w'+s))+'"><input class="fo-in" inputmode="numeric" placeholder="reps" data-f="r'+s+'" value="'+esc(getSetVal(week,dayIdx,exIdx,'r'+s))+'"><button class="fo-done" data-d="'+s+'">'+(dn?'\u2713':'DONE')+'</button>'+(kg?'<div class="fo-sug">Suggested: <b>'+kg+' kg</b></div>':'')+'</div>';
       }
       h+='</div></div><div class="fo-nav"><button class="fo-btn" id="foPrev"'+(pos===0?' disabled':'')+'>BACK</button><button class="fo-btn go" id="foNext">'+(pos===ids.length-1?'FINISH':'NEXT')+'</button></div>';
       ov.innerHTML=h;
