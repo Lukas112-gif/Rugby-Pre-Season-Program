@@ -1218,6 +1218,23 @@ label:has(#editWarmup),label:has(#addWarmup){display:none}
   var STORE_KEY = 'melius_preseason_v1';
   var state = loadState();
 
+  /* ---------- Calendar: Week 1 Monday = 28 Dec 2026 ---------- */
+  var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  function wkNo(week){ return WEEK_KEYS.indexOf(String(week))+1; }
+  function dayDate(week, dayIdx){
+    var d = new Date(2026, 11, 28 + (wkNo(week)-1)*7 + dayIdx);
+    return d.getDate()+' '+MONTHS[d.getMonth()];
+  }
+
+  /* ---------- Rest week: training through it drops it, so later weeks move up ---------- */
+  function applyWeek7(){
+    var keys = Object.keys(PROGRAM).filter(function(k){ return !(state.week7Train && k==='7'); })
+      .sort(function(a,b){ return a-b; });
+    WEEK_KEYS.length = 0;
+    Array.prototype.push.apply(WEEK_KEYS, keys);
+  }
+  applyWeek7();
+
   function loadState(){
     var s = null;
     try{
@@ -1301,6 +1318,7 @@ label:has(#editWarmup),label:has(#addWarmup){display:none}
         if(!data || typeof data !== 'object' || !data.sets) throw new Error('bad');
         if(!confirm('Restore this backup? It replaces everything currently logged on this device.')) return;
         state = data;
+        applyWeek7();
         if(!state.dayDone) state.dayDone = {};
         state.openEx = {};
         if(!state.wu) state.wu = {};
@@ -1373,13 +1391,13 @@ label:has(#editWarmup),label:has(#addWarmup){display:none}
     } else {
       var ranked = hist.slice().sort(function(a,b){ return b.best-a.best; });
       var best = ranked[0];
-      html += '<div class="msub">'+hist.length+' SESSION'+(hist.length===1?'':'S')+' LOGGED · BEST EST. 1RM '+best.best.toFixed(1)+' KG (WEEK '+best.week+')</div>';
+      html += '<div class="msub">'+hist.length+' SESSION'+(hist.length===1?'':'S')+' LOGGED · BEST EST. 1RM '+best.best.toFixed(1)+' KG (WEEK '+wkNo(best.week)+')</div>';
       hist.slice().reverse().forEach(function(h){
         var txt = h.sets.map(function(s){ return s.weight+'×'+s.reps; }).join('   ');
         var rank = ranked.indexOf(h)+1;
         var hMax = Math.max.apply(null, h.sets.map(function(s){ return s.weight; }));
         html += '<div class="hist-row'+(h===best?' best':'')+'">'+rankBadge(rank)+
-                '<span class="wk">WK '+esc(h.week)+' · '+esc((h.day||'').split('(')[0].trim())+'<br>'+liftRankChip(hMax, true, name)+'</span>'+
+                '<span class="wk">WK '+wkNo(h.week)+' · '+esc((h.day||'').split('(')[0].trim())+'<br>'+liftRankChip(hMax, true, name)+'</span>'+
                 '<span class="sets">'+txt+'<br><span class="wk">est 1RM '+h.best.toFixed(1)+' kg</span></span></div>';
       });
     }
@@ -1499,7 +1517,7 @@ label:has(#editWarmup),label:has(#addWarmup){display:none}
       for(var i=0;i<prog.total;i++){
         dotsHtml += '<span class="week-dot'+(i<prog.done?' done':'')+'"></span>';
       }
-      btn.innerHTML = '<span>Week '+w+'</span><span class="week-dots">'+dotsHtml+'</span>';
+      btn.innerHTML = '<span>Week '+wkNo(w)+'</span><span class="week-dots">'+dotsHtml+'</span>';
       btn.addEventListener('click', function(wCopy){
         return function(){ view = {kind:'week', week:wCopy, day: (view.kind==='week'&&view.week===wCopy)?view.day:0}; render(); sidebar.classList.remove('open'); overlay.classList.remove('show'); };
       }(w));
@@ -1871,7 +1889,7 @@ label:has(#editWarmup),label:has(#addWarmup){display:none}
   function openEditExercise(week, dayIdx, exIdx){
     var ex = getExercise(week, dayIdx, exIdx);
     var key = week+'_'+dayIdx+'_'+exIdx;
-    var html = '<h3>Edit exercise</h3><div class="msub">CHANGES APPLY TO THIS SLOT ONLY (WEEK '+esc(week)+')</div>';
+    var html = '<h3>Edit exercise</h3><div class="msub">CHANGES APPLY TO THIS SLOT ONLY (WEEK '+wkNo(week)+')</div>';
     html += '<div class="edit-form">';
     html += '<label class="edit-label">Exercise name<input type="text" class="edit-input" id="editName" value="'+esc(ex.name)+'"></label>';
     html += '<div class="edit-grid">';
@@ -1911,7 +1929,11 @@ label:has(#editWarmup),label:has(#addWarmup){display:none}
     if(view.day >= days.length) view.day = 0;
 
     var html = '';
-    html += '<div class="top-row"><h1 class="week-heading">Week '+esc(week)+'<small>'+esc(wk.block)+'</small></h1></div>';
+    html += '<div class="top-row"><h1 class="week-heading">Week '+wkNo(week)+'<small>'+esc(wk.block)+' · '+dayDate(week,0)+' – '+dayDate(week,6)+'</small></h1></div>';
+    if(week===(state.week7Train?'8':'7')){
+      html += '<div class="day-complete-row"><div class="home-hint" style="margin:0">'+(state.week7Train?'Rest week skipped. Later weeks have moved up.':'Rest is optional. Train instead and week 8 moves up to this week.')+'</div>'+
+        '<label class="day-complete-toggle'+(state.week7Train?' on':'')+'"><input type="checkbox" id="week7Toggle" '+(state.week7Train?'checked':'')+'> Train, skip rest week</label></div>';
+    }
 
     html += '<div class="day-tabs">';
     days.forEach(function(d, idx){
@@ -1920,7 +1942,7 @@ label:has(#editWarmup),label:has(#addWarmup){display:none}
       var label = d.day_label || ('Day '+(idx+1));
       var main = label.split('(')[0].trim();
       var sub = label.indexOf('(')>-1 ? label.substring(label.indexOf('(')) : '';
-      html += '<button class="day-tab'+(active?' active':'')+(complete?' complete':'')+(d.is_rest?' restday':'')+'" data-day="'+idx+'">'+esc(main)+'<span class="check"></span><span class="sub">'+esc(sub)+'</span></button>';
+      html += '<button class="day-tab'+(active?' active':'')+(complete?' complete':'')+(d.is_rest?' restday':'')+'" data-day="'+idx+'">'+esc(main)+'<span class="check"></span><span class="sub">'+esc(dayDate(week,idx))+(sub?' '+esc(sub):'')+'</span></button>';
     });
     html += '</div>';
 
@@ -1938,7 +1960,7 @@ label:has(#editWarmup),label:has(#addWarmup){display:none}
           '<div class="stat"><div class="k">TOTAL VOLUME</div><div class="v">'+esc(wvol)+'</div></div>'+
           '<div class="stat"><div class="k">NEW PERSONAL RECORDS</div><div class="v">'+ws.pbs+'</div></div></div>'+
           (ws.top ? '<p class="hm-note">Heaviest logged set: <b>'+esc(ws.top.n)+'</b> · '+fmtKg(ws.top.w)+' kg × '+ws.top.r+' reps</p>' : '<p class="hm-note">No sets have been logged for this week yet. Your report will build as you record sessions.</p>')+
-          '<button type="button" class="go-btn" id="day7ReportBtn">GENERATE WEEK '+esc(week)+' REPORT ↓</button></div>';
+          '<button type="button" class="go-btn" id="day7ReportBtn">GENERATE WEEK '+wkNo(week)+' REPORT ↓</button></div>';
       }
     } else {
       var done = isDayDone(week, view.day);
@@ -1953,10 +1975,14 @@ label:has(#editWarmup),label:has(#addWarmup){display:none}
       html += '<button type="button" class="add-ex-btn" id="addExerciseBtn">+ ADD AN EXERCISE TO THIS DAY</button>';
     }
 
-    html += '<footer class="appfoot">SET DATA IS SAVED ON THIS DEVICE ONLY, IN THIS BROWSER · '+wk.block.toUpperCase()+' · WEEK '+esc(week)+'</footer>';
+    html += '<footer class="appfoot">SET DATA IS SAVED ON THIS DEVICE ONLY, IN THIS BROWSER · '+wk.block.toUpperCase()+' · WEEK '+wkNo(week)+'</footer>';
 
     mainContent.innerHTML = html;
     attachWeekHandlers();
+    var w7 = document.getElementById('week7Toggle');
+    if(w7) w7.addEventListener('change', function(){
+      state.week7Train = w7.checked; saveState(); applyWeek7(); view = {kind:'week', week: w7.checked?'8':'7', day:0}; render();
+    });
   }
 
 
@@ -2033,7 +2059,7 @@ label:has(#editWarmup),label:has(#addWarmup){display:none}
     } else {
       var prev = previousSession(ex.name, week, dayIdx, exIdx);
       // Last session is judged against the reps asked for that week, not this week's.
-      if(prev){ sets = prev.sets; reps = getExercise(prev.week, prev.dayIdx, prev.exIdx).reps; src = 'BASED ON LAST SESSION \u00b7 WK '+prev.week; }
+      if(prev){ sets = prev.sets; reps = getExercise(prev.week, prev.dayIdx, prev.exIdx).reps; src = 'BASED ON LAST SESSION \u00b7 WK '+wkNo(prev.week); }
     }
     var planned = today ? ex.working_sets : (prev ? getExercise(prev.week, prev.dayIdx, prev.exIdx).working_sets : '');
     var sg = sets ? suggestProgression(reps, sets, planned) : null;
@@ -2248,7 +2274,7 @@ label:has(#editWarmup),label:has(#addWarmup){display:none}
     var html='<h3>'+esc(name)+'</h3><div class="msub">ESTIMATED ONE-REP MAX PER SESSION (KG)</div>';
     if(hs.length<2) html+='<div class="msub">Log this lift in at least two sessions to see a trend.</div>';
     else{
-      html+=lineSVG(hs.map(function(h){ return h.best; }), ['WK '+hs[0].week,'WK '+hs[hs.length-1].week]);
+      html+=lineSVG(hs.map(function(h){ return h.best; }), ['WK '+wkNo(hs[0].week),'WK '+wkNo(hs[hs.length-1].week)]);
       var d=hs[hs.length-1].best-hs[0].best;
       html+='<div class="msub">'+(d>=0?'UP ':'DOWN ')+fmtKg(Math.round(Math.abs(d)*10)/10)+' KG SINCE YOUR FIRST SESSION</div>';
       var st=plateau(hs); if(st) html+=plateauHTML(st);
@@ -2376,7 +2402,7 @@ label:has(#editWarmup),label:has(#addWarmup){display:none}
     var w=latestWeek(); if(!w) return '';
     var m={}; eachSlot(function(wk,di,ei,ex){ if(wk!==w) return; var mu=muscleOf(ex.name); if(mu) m[mu]=(m[mu]||0)+loggedSets(wk,di,ei).length; });
     var names=Object.keys(m).sort(function(a,b){ return m[b]-m[a]; }); if(!names.length) return '';
-    var h='<h2 class="home-h">Weekly sets by muscle</h2><div class="ref-card ms-card"><div class="ms-sub">WEEK '+esc(w)+' \u00b7 LOGGED SETS \u00b7 10\u201320 PER WEEK IS THE GROWTH ZONE</div>';
+    var h='<h2 class="home-h">Weekly sets by muscle</h2><div class="ref-card ms-card"><div class="ms-sub">WEEK '+wkNo(w)+' \u00b7 LOGGED SETS \u00b7 10\u201320 PER WEEK IS THE GROWTH ZONE</div>';
     names.forEach(function(n){
       var v=m[n], cls=v<10?'low':(v>20?'high':'ok'), tag=v<10?'LOW':(v>20?'HIGH':'IN ZONE');
       h+='<div class="ms-row"><span class="ms-n">'+n+'</span><div class="ms-track"><i class="zone"></i><b class="'+cls+'" style="width:'+Math.min(100,v/24*100)+'%"></b></div><span class="ms-v '+cls+'">'+v+' <small>'+tag+'</small></span></div>';
@@ -2423,7 +2449,7 @@ label:has(#editWarmup),label:has(#addWarmup){display:none}
     var rg=c.createRadialGradient(900,120,0,900,120,700); rg.addColorStop(0,'rgba(255,190,61,.35)'); rg.addColorStop(1,'rgba(255,190,61,0)'); c.fillStyle=rg; c.fillRect(0,0,1080,1350);
     var F=function(sz,wt){ return wt+' '+sz+'px "Big Shoulders Display","Arial Narrow",sans-serif'; };
     c.fillStyle='#ffbe3d'; c.font=F(40,800); c.fillText('MELIUS FORMA',150,126);
-    c.fillStyle='#f4efe6'; c.font=F(300,900); c.fillText('WEEK '+w,70,470);
+    c.fillStyle='#f4efe6'; c.font=F(300,900); c.fillText('WEEK '+wkNo(w),70,470);
     c.fillStyle='#a09ba3'; c.font='600 30px Manrope,sans-serif'; c.fillText(String(state.userName||'').toUpperCase()+' \u00b7 TRAINING SUMMARY',76,540);
     var vol=st.vol>=1000?(Math.round(st.vol/100)/10)+' t':Math.round(st.vol)+' kg';
     var cells=[['SESSIONS',st.sessions],['SETS',st.sets],['VOLUME',vol],['NEW PBs',st.pbs]];
@@ -2435,7 +2461,7 @@ label:has(#editWarmup),label:has(#addWarmup){display:none}
     c.fillStyle='#a09ba3'; c.font='600 26px Manrope,sans-serif'; c.fillText('Stay consistent. Stay dangerous.',76,1322);
     var uri=(getComputedStyle(document.documentElement).getPropertyValue('--arm-mask').match(/url\(["']?(.*?)["']?\)/)||[])[1];
     function show(){
-      modalBox.innerHTML='<h3>Week '+esc(w)+' summary</h3><div class="msub">SAVE IT AND SHARE IT</div><div id="sumHold"></div><div class="tool-row" style="margin-top:14px;"><button class="tool-btn" id="sumSave">\u2193 SAVE IMAGE</button><button class="tool-btn" id="modalClose">CLOSE</button></div>';
+      modalBox.innerHTML='<h3>Week '+wkNo(w)+' summary</h3><div class="msub">SAVE IT AND SHARE IT</div><div id="sumHold"></div><div class="tool-row" style="margin-top:14px;"><button class="tool-btn" id="sumSave">\u2193 SAVE IMAGE</button><button class="tool-btn" id="modalClose">CLOSE</button></div>';
       cv.style.cssText='width:100%;height:auto;border-radius:14px;display:block;'; document.getElementById('sumHold').appendChild(cv);
       modalBack.classList.add('show');
       document.getElementById('modalClose').addEventListener('click', closeModal);
@@ -2476,7 +2502,7 @@ label:has(#editWarmup),label:has(#addWarmup){display:none}
   }
   function heatHTML(){
     var w=latestWeek(); HEAT=w?heatCounts(w):{};
-    var h='<h2 class="home-h">Muscle heat map</h2><div class="ref-card ms-card"><div class="ms-sub">'+(w?'WEEK '+esc(w)+' \u00b7 ':'')+'COLOUR SHOWS SETS THIS WEEK \u00b7 HELPER MUSCLES COUNT HALF</div>';
+    var h='<h2 class="home-h">Muscle heat map</h2><div class="ref-card ms-card"><div class="ms-sub">'+(w?'WEEK '+wkNo(w)+' \u00b7 ':'')+'COLOUR SHOWS SETS THIS WEEK \u00b7 HELPER MUSCLES COUNT HALF</div>';
     h+='<div class="mx-stage hm-stage">'+heatSVG(HEAT)+'</div>';
     h+='<div class="hm-read" id="hmRead">'+(w?'Tap a muscle to see its sets.':'Log some sets and your muscles will light up here.')+'</div>';
     h+='<div class="hm-key"><span><i class="h0"></i>None</span><span><i class="hl"></i>Low (&lt;10)</span><span><i class="hg"></i>Growth zone (10\u201320)</span><span><i class="hh"></i>High (&gt;20)</span></div></div>';
@@ -2591,7 +2617,7 @@ label:has(#editWarmup),label:has(#addWarmup){display:none}
     html += '<div class="ex-tools">';
     if(prev){
       var prevTxt = prev.sets.map(function(ps){ return ps.weight+'×'+ps.reps; }).join('  ');
-      html += '<span class="last-chip">LAST TIME · WK '+esc(prev.week)+' · <b>'+esc(prevTxt)+'</b></span>';
+      html += '<span class="last-chip">LAST TIME · WK '+wkNo(prev.week)+' · <b>'+esc(prevTxt)+'</b></span>';
     } else {
       html += '<span class="last-chip">FIRST TIME LOGGING THIS LIFT</span>';
     }
@@ -2979,7 +3005,7 @@ label:has(#editWarmup),label:has(#addWarmup){display:none}
     c.fillStyle=grad; c.fillRect(0,0,1080,1350);
     c.strokeStyle='rgba(57,255,20,.28)'; c.lineWidth=3; c.strokeRect(42,42,996,1266);
     c.fillStyle='#39ff14'; c.font='800 38px Arial'; c.fillText('MELIUS FORMA',78,126);
-    c.fillStyle='#9eb4a1'; c.font='700 25px Arial'; c.fillText('PERSONAL RECORD  ·  WEEK '+String(e.week),80,250);
+    c.fillStyle='#9eb4a1'; c.font='700 25px Arial'; c.fillText('PERSONAL RECORD  ·  WEEK '+wkNo(e.week),80,250);
     c.fillStyle='#f0f6ef'; c.font='900 76px Arial';
     var words=e.name.length>25?e.name.slice(0,23)+'…':e.name;
     c.fillText(words,78,390);
@@ -3029,8 +3055,8 @@ label:has(#editWarmup),label:has(#addWarmup){display:none}
     html += '<div class="home-hero-text">';
     html += '<div class="home-kicker">MELIUS FORMA</div>';
     html += '<h1 class="home-title"><span class="ht-line ht-thin">Welcome back,</span><span class="ht-line ht-bold">'+esc(state.userName)+'<button class="name-edit-btn name-edit-btn-hero" id="editNameBtnHero" title="Edit your name">✎</button></span></h1>';
-    html += '<p class="home-sub">'+op.done+' of '+op.total+' workouts logged complete across weeks '+WEEK_KEYS[0]+'–'+WEEK_KEYS[WEEK_KEYS.length-1]+'. '+
-            (next ? 'Up next: <b style="color:var(--ink)">'+esc(next.label)+'</b>, week '+esc(next.week)+'.' : 'Every workout in the program is ticked off. Outstanding.')+'</p>';
+    html += '<p class="home-sub">'+op.done+' of '+op.total+' workouts logged complete across weeks 1–'+WEEK_KEYS.length+'. '+
+            (next ? 'Up next: <b style="color:var(--ink)">'+esc(next.label)+'</b>, week '+wkNo(next.week)+'.' : 'Every workout in the program is ticked off. Outstanding.')+'</p>';
     if(topPB){
       html += '<div class="hero-rank-chip">'+rankBadge(1)+'<span>Top ranked lift · <b>'+esc(topPB.name)+'</b> at '+topPB.best.e1rm.toFixed(1)+' kg est. 1RM</span></div>';
     }
@@ -3048,7 +3074,7 @@ label:has(#editWarmup),label:has(#addWarmup){display:none}
 
     if(next){
       html += '<div class="next-card"><div><div class="lbl">NEXT UP</div><div class="nm">'+esc(next.label)+'</div>'+
-              '<div class="mt">Week '+esc(next.week)+' · '+esc(next.block)+'</div></div>'+
+              '<div class="mt">Week '+wkNo(next.week)+' · '+esc(next.block)+'</div></div>'+
               '<button class="go-btn" id="goNext">OPEN THIS WORKOUT →</button></div>';
     }
 
@@ -3102,7 +3128,7 @@ label:has(#editWarmup),label:has(#addWarmup){display:none}
     var html = '<div class="ref-page"><h2>Progress overview</h2><p>Tap any square to jump straight to that workout.</p>';
     WEEK_KEYS.forEach(function(w){
       var wk = PROGRAM[w];
-      html += '<div class="ov-week-label">WEEK '+esc(w)+' · '+esc(wk.block).toUpperCase()+'</div>';
+      html += '<div class="ov-week-label">WEEK '+wkNo(w)+' · '+esc(wk.block).toUpperCase()+'</div>';
       html += '<div class="overview-grid">';
       wk.days.forEach(function(d, idx){
         var done = !d.is_rest && isDayDone(w, idx);
@@ -3124,7 +3150,7 @@ label:has(#editWarmup),label:has(#addWarmup){display:none}
   function renderNotes(){
     var html = '<div class="ref-page">';
     html += '<h2>Important program notes</h2>';
-    html += '<div class="ref-card"><ul><li>BokSmart advanced pre-season: Phase 1 Strength (weeks 1-6), week 7 rest, Phase 2 Power (weeks 8-13).</li><li>Then rest 1 week (no resistance training) before the first league game.</li><li>Warm up 10 minutes and stretch 5 minutes before training. Stretch 5 minutes afterwards.</li><li>RM means the heaviest load you can lift for that many reps with good form.</li><li>Never train through pain: reduce the weight, or leave the exercise out and get it checked if pain persists.</li><li>Use a spotter for heavy lifts.</li></ul></div>';
+    html += '<div class="ref-card"><ul><li>BokSmart advanced pre-season: Phase 1 Strength (weeks 1-6), week 7 optional rest, Phase 2 Power (weeks 8-13).</li><li>Then rest 1 week (no resistance training) before the first league game.</li><li>Warm up 10 minutes and stretch 5 minutes before training. Stretch 5 minutes afterwards.</li><li>RM means the heaviest load you can lift for that many reps with good form.</li><li>Never train through pain: reduce the weight, or leave the exercise out and get it checked if pain persists.</li><li>Use a spotter for heavy lifts.</li></ul></div>';
 
     html += '<h2>How to use this tracker</h2>';
     html += '<div class="ref-card"><ul>';
